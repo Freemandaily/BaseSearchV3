@@ -225,6 +225,10 @@ async def SearchUserTweet(username:str='Elonmusk',limit:int=10) -> dict:
                     logging.error(f"Error parsing JSON response: {json_err}")
    
 
+class SearchDiscontinued(Exception):
+    """The search provider has permanently stopped serving requests."""
+
+
 def search(params:dict,followers_threshold:int|None=None):
     from datetime import timedelta,datetime
     header = {
@@ -236,6 +240,8 @@ def search(params:dict,followers_threshold:int|None=None):
             # Make the GET request to the TwitterAPI.io endpoint
             response = requests.get(BASE_URL, headers=header, params=params)
             data = response.json()
+            if response.status_code == 410 and data.get('code') == 'service_discontinued':
+                raise SearchDiscontinued("TwitterAPI.io has discontinued tweet search.")
             tweets = data.get('tweets', [])
             if not tweets:
                 logging.info("No tweets found for the given query. Checking Next Hours Tweets")
@@ -309,7 +315,10 @@ def search_tweets(keyword:str,date:str,from_date:str|None = None,time_search:str
             if all_tweets:
                 break
             return {'Error': 'No tweets found for the given query. Change the keyword or date.'}
-        all_tweets= search(params,followers_threshold)
+        try:
+            all_tweets = search(params, followers_threshold)
+        except SearchDiscontinued as exc:
+            return {'Error': str(exc)}
         if all_tweets and len(all_tweets) >= limit:
             logging.info(f"Fetched {len(all_tweets)} tweets for keyword: {keyword_date}")
             break
